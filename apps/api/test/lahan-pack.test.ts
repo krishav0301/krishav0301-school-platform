@@ -42,11 +42,13 @@ describe("the Lahan Manakamana school file", () => {
     const sheet = pack.school.gradeSheet!;
     expect(sheet.address).toBe("Lahan Municipality-8, Siraha");
     expect(sheet.rankStyle).toBe("dense");
-    expect(sheet.boundary).toBe("above"); // the grades the shared cards award: a mark on a band's number stays in the band below (PM, 2026-10-29)
+    expect(sheet.boundary).toBe("from"); // a mark on a band's number is in that band (the school's own sheets, 2026-12-04, D-201)
+    expect(sheet.passFromScale).toBe(true); // theory and practical must each reach 40 per cent (D-201)
+    expect(parsePack(royalJson).school.gradeSheet?.passFromScale).toBeUndefined();
     // The marks card is on plain white paper, not the school's yellow (the PM, 2026-11-24, D-200).
     expect(sheet.paper).toBe("plain");
-    expect(sheet.scale.map((b) => b.grade)).toEqual(["A+", "A", "B+", "B", "C+", "C", "D+", "NG"]);
-    expect(sheet.scale.map((b) => b.pointHundredths)).toEqual([400, 360, 320, 280, 240, 200, 160, 0]);
+    expect(sheet.scale.map((b) => b.grade)).toEqual(["A+", "A", "B+", "B", "C+", "C", "NG"]);
+    expect(sheet.scale.map((b) => b.pointHundredths)).toEqual([400, 360, 320, 280, 240, 200, 0]);
     expect(sheet.divisions.map((d) => [d.name, d.from])).toEqual([["Distinction", 80], ["First Division", 60], ["Second Division", 50], ["Third Division", 40], ["Fail", 0]]);
     expect(sheet.divisions.map((d) => d.name)).toEqual(["Distinction", "First Division", "Second Division", "Third Division", "Fail"]);
     expect(parsePack(royalJson).school.gradeSheet).toBeUndefined();

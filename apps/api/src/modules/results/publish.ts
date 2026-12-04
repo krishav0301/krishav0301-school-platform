@@ -1,9 +1,11 @@
 import { recordAudit } from "../../core/audit";
 import { newPublicId } from "../../core/ids";
 import { finalResult, terminalResult, type FinalResult, type Paper, type PatternRules, type SubjectPapers, type TerminalResult } from "./grading";
+import { configOf } from "./documents";
+import { underScale } from "./gradesheet";
 import { CLASS_JOINS, NAMING_COLUMNS, coordinatorFor, naming, readyToPublish, takes } from "./guard";
 import { PASS_PRACTICAL, PASS_THEORY } from "./sheets";
-import type { FinalCardBody, PatternSnapshot, TerminalCardBody } from "./schema";
+import type { CardBody, FinalCardBody, PatternSnapshot, TerminalCardBody } from "./schema";
 
 /**
  * Publishing a class's results for a terminal (Phase 7, slice 3, D-081; on the exam pattern since D-117). CLAUDE.md
@@ -115,6 +117,8 @@ export interface ClassHead {
   year_status: string;
   graded: number | null;
   per_subject: number | null;
+  /** The school's own marks card settings, which may set the pass marks (`passFromScale`). */
+  grade_sheet_json: string | null;
   theory_min_percent: number | null;
   practical_min_percent: number | null;
   grade_bands: string | null;
@@ -122,7 +126,7 @@ export interface ClassHead {
 }
 
 export const HEAD_COLUMNS = `cl.public_id AS class_id, ${NAMING_COLUMNS}, s.name AS section_name, ay.label AS year_label, ay.status AS year_status,
-  ep.graded, (SELECT pass_marks_per_subject FROM school WHERE id = 1) AS per_subject, ep.theory_min_percent, ep.practical_min_percent, ep.grade_bands,
+  ep.graded, (SELECT pass_marks_per_subject FROM school WHERE id = 1) AS per_subject, (SELECT grade_sheet_json FROM school WHERE id = 1) AS grade_sheet_json, ep.theory_min_percent, ep.practical_min_percent, ep.grade_bands,
   (SELECT json_group_array(json_object('id', x.public_id, 'name', x.name, 'weight', x.weight)) FROM (SELECT * FROM terminals WHERE academic_year_id = ay.id AND weight IS NOT NULL ORDER BY ordinal) x) AS terminals`;
 
 /** The joins `HEAD_COLUMNS` needs after `classes cl ${CLASS_JOINS}`. */
@@ -143,14 +147,20 @@ export function patternOf(head: ClassHead): PatternSnapshot | null {
 
 const rulesOf = (p: PatternSnapshot): PatternRules => ({ graded: p.graded, theoryMinPercent: p.theoryMinPercent, practicalMinPercent: p.practicalMinPercent, gradeBands: p.gradeBands, perSubject: p.perSubject === true });
 
+/** The card and its headline as the school's table reads them, when its pass marks come from the table; else as worked out. */
+function asRead<R extends { percentHundredths: number; passed: boolean | null; outcome: string }, B extends CardBody>(head: ClassHead, result: R, body: B): { result: R; body: B } {
+  const layout = configOf({ name: "", grade_sheet_json: head.grade_sheet_json });
+  if (!layout?.config.passFromScale) return { result, body };
+  const read = underScale(layout.config, body);
+  return { result: { ...result, percentHundredths: read.percentHundredths, passed: read.passed ?? null, outcome: read.outcome }, body: read };
+}
+
 const studentOf = (s: StudentPapers) => ({ name: s.name, sid: s.sid, rollNo: s.rollNo });
 const classOf = (head: ClassHead) => ({ ...naming(head), sectionName: head.section_name, yearLabel: head.year_label });
 
 export function terminalCard(head: ClassHead, pattern: PatternSnapshot, terminal: { name: string; weight: number }, student: StudentPapers): { result: TerminalResult; body: TerminalCardBody } {
   const result = terminalResult(rulesOf(pattern), student.subjects);
-  return {
-    result,
-    body: {
+  return asRead(head, result, {
       kind: "terminal",
       student: studentOf(student),
       class: classOf(head),
@@ -162,16 +172,12 @@ export function terminalCard(head: ClassHead, pattern: PatternSnapshot, terminal
       percentHundredths: result.percentHundredths,
       grade: result.grade,
       outcome: result.outcome,
-    },
-  };
+  } as TerminalCardBody);
 }
 
 export function finalCard(head: ClassHead, pattern: PatternSnapshot, student: StudentPapers): { result: FinalResult; body: FinalCardBody } {
   const result = finalResult(rulesOf(pattern), student.subjects);
-  return {
-    result,
-    body: { kind: "final", student: studentOf(student), class: classOf(head), pattern, subjects: result.subjects, percentHundredths: result.percentHundredths, passed: result.passed, grade: result.grade, outcome: result.outcome },
-  };
+  return asRead(head, result, { kind: "final", student: studentOf(student), class: classOf(head), pattern, subjects: result.subjects, percentHundredths: result.percentHundredths, passed: result.passed, grade: result.grade, outcome: result.outcome } as FinalCardBody);
 }
 
 /** The cards to insert: one row each, read by `json_each` in the insert. */

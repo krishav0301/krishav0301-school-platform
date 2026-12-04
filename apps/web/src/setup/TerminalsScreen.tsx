@@ -412,7 +412,7 @@ export function PatternPanel({
               <Field label={t("setup.pattern.practicalMin")} inputMode="numeric" maxLength={3} autoComplete="off" value={settings.practicalMin} onChange={(event) => setSettings((s) => ({ ...s, practicalMin: event.target.value }))} />
             </div>
             {attempted && bad === "minimum" ? <Notice tone="bad">{t("setup.pattern.error.minimum")}</Notice> : null}
-            <p className={readStyles.rowMeta}>{t(config?.school.passMarksPerSubject ? "setup.pattern.minimumPerSubject" : "setup.pattern.minimumHint")}</p>
+            <p className={readStyles.rowMeta}>{t(config?.school.passFromScale ? "setup.pattern.minimumFromScale" : config?.school.passMarksPerSubject ? "setup.pattern.minimumPerSubject" : "setup.pattern.minimumHint")}</p>
             {settings.graded ? (
               <fieldset className={setupStyles.levels}>
                 <legend className={setupStyles.formTitle}>{t("setup.pattern.bands")}</legend>

@@ -59,6 +59,46 @@ export function subjectPoint(config: GradeSheetConfig, s: SubjectFigures): Band 
   return s.passed ? bandFor(config, s.obtainedHundredths, s.fullHundredths) : lowest(config.scale);
 }
 
+/** Whether a mark is at or above the lowest passing grade: the band just above the last. Nothing asked of nothing. */
+const reachesPass = (config: GradeSheetConfig, obtained: number, full: number): boolean => full <= 0 || reaches(config.boundary, obtained, full, config.scale[config.scale.length - 2]!.from);
+
+const partPasses = (config: GradeSheetConfig, part: SubjectFigures["theory"]): boolean => !part || reachesPass(config, part.absent ? 0 : (part.valueHundredths ?? 0), part.maxHundredths);
+
+/** A weighted share of a final result, kept as hundredths of a percent. Null: the subject held no such part. */
+const sharePasses = (config: GradeSheetConfig, percentHundredths: number | null): boolean => percentHundredths === null || reachesPass(config, percentHundredths, 10_000);
+
+/** The headline figures of a card from its subjects' totals: the whole percentage, its grade, and whether every subject passed. */
+function headline(config: GradeSheetConfig, subjects: { obtained: number; full: number; passed: boolean }[]) {
+  const obtained = subjects.reduce((a, s) => a + s.obtained, 0);
+  const full = subjects.reduce((a, s) => a + s.full, 0);
+  const grade = bandFor(config, obtained, full).grade;
+  return { percentHundredths: percentOf(obtained, full), grade, outcome: grade, passed: subjects.every((s) => s.passed) };
+}
+
+/**
+ * A card as it reads in a school whose pass marks come from its table (`passFromScale`, the first school, 2026-12-04): each
+ * subject passes only if its theory and its practical each reach the lowest passing grade (the final: the weighted shares),
+ * a subject that does not takes the lowest grade, and the card's percentage and grade are the total's, whatever the subjects
+ * did. What the card stored from typed pass marks is not used, so a card published earlier reads the same way. Applied when a
+ * card is made and when it is read; applying it twice changes nothing. A school without the setting gets its card back.
+ */
+export function underScale<T extends CardBody>(config: GradeSheetConfig, body: T): T {
+  if (!config.passFromScale) return body;
+  const gradeOf = (obtained: number, full: number, passed: boolean) => (passed ? bandFor(config, obtained, full) : lowest(config.scale)).grade;
+  if (body.kind === "terminal") {
+    const subjects = body.subjects.map((s) => {
+      const passed = partPasses(config, s.theory) && partPasses(config, s.practical) && reachesPass(config, s.obtainedHundredths, s.fullHundredths);
+      return { ...s, passed, grade: gradeOf(s.obtainedHundredths, s.fullHundredths, passed) };
+    });
+    return { ...body, graded: true, subjects, ...headline(config, subjects.map((s) => ({ obtained: s.obtainedHundredths, full: s.fullHundredths, passed: s.passed }))) };
+  }
+  const subjects = body.subjects.map((s) => {
+    const passed = sharePasses(config, s.theoryPercentHundredths) && sharePasses(config, s.practicalPercentHundredths) && reachesPass(config, s.finalHundredths, 10_000);
+    return { ...s, passed, grade: gradeOf(s.finalHundredths, 10_000, passed) };
+  });
+  return { ...body, pattern: { ...body.pattern, graded: true, perSubject: true }, subjects, ...headline(config, subjects.map((s) => ({ obtained: s.finalHundredths, full: 10_000, passed: s.passed }))) };
+}
+
 export interface DaysGiven {
   workingDays: number;
   presentDays: number;
@@ -140,7 +180,9 @@ export const classRanks = (config: GradeSheetConfig, cards: readonly ClassCard[]
   );
 
 /** The grade-point marks card of one card, among the class's latest cards. */
-export function buildGradeSheet(config: GradeSheetConfig, ctx: SheetContext, body: CardBody, classCards: ClassCard[]): GradeSheet {
+export function buildGradeSheet(config: GradeSheetConfig, ctx: SheetContext, stored: CardBody, storedClass: ClassCard[]): GradeSheet {
+  const body = underScale(config, stored);
+  const classCards = storedClass.map((c) => ({ ...c, body: underScale(config, c.body) }));
   const subjects = figuresOf(body);
   const highest = highestPoints(config, classCards);
   const lines = subjects.map((s) => {
@@ -205,8 +247,9 @@ export function buildLedger(
   config: GradeSheetConfig,
   head: { classId: string; school: MarkLedger["school"]; yearLabel: string; className: string; examName: string | null },
   subjects: Omit<MarkLedger["subjects"][number], "hasPractical">[],
-  cards: LedgerStudent[],
+  stored: LedgerStudent[],
 ): MarkLedger {
+  const cards = stored.map((c) => ({ ...c, body: underScale(config, c.body) }));
   const figures = cards.map((c) => ({ card: c, subjects: figuresOf(c.body), ...totalsOf(c.body) }));
   const ranks = classRanks(config, cards);
   // Only subjects some card has are columns, so a subject nobody took never appears.
