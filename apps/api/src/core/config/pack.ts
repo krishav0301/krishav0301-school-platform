@@ -48,6 +48,11 @@ export const GradeSheetSchema = z
      * Class Teacher gave them) ahead, and a student with none given after one with some; equal or none given still share (D-196).
      */
     rankTieBreak: z.enum(["none", "attendance"]).default("none"),
+    /**
+     * Pass marks come from this table (the first school, 2026-12-04): a subject's theory and practical must each reach the
+     * lowest passing grade on their own full marks, or the subject takes the lowest grade. Typed pass marks are then not used.
+     */
+    passFromScale: z.boolean().default(false),
   })
   .superRefine((g, ctx) => {
     const down = (list: { from: number }[]) => list.every((x, i) => i === 0 || x.from < list[i - 1]!.from);

@@ -15,9 +15,10 @@
       "contact": "Contact No: 9814753921, Email: lahanmanakamanaschool@gmail.com",
       "crest": "lahan/crest.webp",
       "paper": "plain",
-      "boundary": "above",
+      "boundary": "from",
       "rankStyle": "dense",
       "rankTieBreak": "attendance",
+      "passFromScale": true,
       "scale": [
         { "grade": "A+", "from": 90, "pointHundredths": 400, "remark": "Outstanding" },
         { "grade": "A", "from": 80, "pointHundredths": 360, "remark": "Excellent" },
@@ -25,7 +26,6 @@
         { "grade": "B", "from": 60, "pointHundredths": 280, "remark": "Good" },
         { "grade": "C+", "from": 50, "pointHundredths": 240, "remark": "Satisfactory" },
         { "grade": "C", "from": 40, "pointHundredths": 200, "remark": "Acceptable" },
-        { "grade": "D+", "from": 35, "pointHundredths": 160, "remark": "Partially Acceptable" },
         { "grade": "NG", "from": 0, "pointHundredths": 0, "remark": "Not Graded" }
       ],
       "divisions": [

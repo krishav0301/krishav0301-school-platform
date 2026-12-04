@@ -5,6 +5,7 @@ import { GradeSheetSchema, type GradeSheetConfig } from "../src/core/config/pack
 import lahanJson from "../../../packs/lahan-manakamana/pack.json";
 import { bandFor, buildGradeSheet, buildLedger, percentOf, rankByRatio, type ClassCard } from "../src/modules/results/gradesheet";
 import type { CardBody } from "../src/modules/results/schema";
+import { firstPapers } from "./grade-sheet-first-papers";
 
 /**
  * The grade-point marks card and the mark ledger (the PM, 2026-10-28, the first school's own paper documents). The
@@ -12,7 +13,9 @@ import type { CardBody } from "../src/modules/results/schema";
  * the Class 2 ledger (ties share a rank and the next follows: 7, 7, 8; the last two zero rows share 32).
  */
 
-const lahan = parsePack(lahanJson).school.gradeSheet!;
+/** The table the school's file carried until D-201: these tests are of its readings, which the format still allows. */
+const lahan = firstPapers;
+const file = parsePack(lahanJson).school.gradeSheet!;
 const school = { name: "Lahan Manakamana Secondary English Boarding School", address: "Lahan Municipality-8, Siraha", contact: null, crest: null };
 
 const part = (value: number, max: number) => ({ maxHundredths: max * 100, valueHundredths: value * 100, absent: false });
@@ -42,9 +45,9 @@ const card = (student: string, subjects: ReturnType<typeof subject>[]): CardBody
 const sheetCtx = (enrollmentId: string) => ({ school, cardId: "c", version: 1, enrollmentId, className: "UKG-A", dateOfBirthBs: null, rollNo: null, studentName: null, issuedOnBs: "2083/05/10" });
 
 describe("the pack's grade sheet", () => {
-  it("Lahan's file carries the printed scale, highest first, and no other school has one", () => {
-    expect(lahan.scale.map((b) => [b.grade, b.from, b.pointHundredths])).toEqual([["A+", 90, 400], ["A", 80, 360], ["B+", 70, 320], ["B", 60, 280], ["C+", 50, 240], ["C", 40, 200], ["D+", 35, 160], ["NG", 0, 0]]);
-    expect(lahan.rankStyle).toBe("dense");
+  it("Lahan's file carries the school's own table, highest first, with no D+ (D-201)", () => {
+    expect(file.scale.map((b) => [b.grade, b.from, b.pointHundredths])).toEqual([["A+", 90, 400], ["A", 80, 360], ["B+", 70, 320], ["B", 60, 280], ["C+", 50, 240], ["C", 40, 200], ["NG", 0, 0]]);
+    expect(file.rankStyle).toBe("dense");
   });
 
   it("gives a plain paper unless the file says otherwise, and takes only the two papers", () => {
@@ -68,7 +71,7 @@ describe("the pack's grade sheet", () => {
 describe("the grade of a mark", () => {
   const at = (config: GradeSheetConfig, got: number, full: number) => bandFor(config, got, full).grade;
 
-  it("Lahan's file grades as the shared cards award: a mark on a band's number stays in the band below (90 is A, 80 B+, 70 B, 40 D+), and 35 is below the lowest band", () => {
+  it("the first papers' table grades as the shared cards award: a mark on a band's number stays in the band below (90 is A, 80 B+, 70 B, 40 D+), and 35 is below the lowest band", () => {
     expect([90, 80, 70, 60, 50, 40, 35].map((n) => at(lahan, n, 100))).toEqual(["A", "B+", "B", "C+", "C", "D+", "NG"]);
     expect([91, 81, 71, 61, 51, 41, 36, 0].map((n) => at(lahan, n, 100))).toEqual(["A+", "A", "B+", "B", "C+", "C", "D+", "NG"]);
   });

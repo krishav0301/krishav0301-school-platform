@@ -3098,6 +3098,9 @@
               "passMarksPerSubject": {
                 "type": "boolean"
               },
+              "passFromScale": {
+                "type": "boolean"
+              },
               "publicApplyNeedsLink": {
                 "type": "boolean"
               },

@@ -480,6 +480,7 @@ export const en = {
   "setup.pattern.theoryMin": "Theory: minimum % to pass",
   "setup.pattern.practicalMin": "Practical: minimum % to pass",
   "setup.pattern.minimumPerSubject": "This school sets pass marks on each subject, on the Subjects page. These percentages are not used for who passes.",
+  "setup.pattern.minimumFromScale": "Pass marks come from the school's grade table: theory and practical must each reach the lowest passing grade. These percentages and the grade ranges here are not used.",
   "setup.pattern.minimumHint": "Pass or fail is decided on the final result only, and a student must pass every subject. The practical minimum applies only to exams that include practical marks.",
   "setup.pattern.percent": "{n}%",
   "setup.pattern.weight": "Weight (%)",
@@ -742,6 +743,7 @@ export const en = {
   // A subject's paper (D-117): its full marks, and its practical when it has one
   "setup.curriculum.paper": "Paper",
   "setup.curriculum.paperOf": "Paper for {name}",
+  "setup.curriculum.passFromScale": "Pass marks come from the school's grade table: theory and practical must each reach the lowest passing grade.",
   "setup.curriculum.passTheory": "Theory: pass marks",
   "setup.curriculum.passTheoryHint": "The fewest marks that pass in the theory. Leave empty for no minimum.",
   "setup.curriculum.passPractical": "Practical: pass marks",

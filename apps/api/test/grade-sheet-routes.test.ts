@@ -1,7 +1,6 @@
+import { firstPapers } from "./grade-sheet-first-papers";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { parsePack } from "../src/core/config";
-import lahanJson from "../../../packs/lahan-manakamana/pack.json";
 import { call, db, person, seedSections, type Person } from "./academics-helpers";
 import { addSubject, examTerm, pattern, resultsClass, runTerminal } from "./results-helpers";
 import type { ClassFixture } from "./schoolday-helpers";
@@ -15,7 +14,8 @@ import type { ClassFixture } from "./schoolday-helpers";
 let coordinator: Person;
 let fixture: ClassFixture;
 let terminalId: string;
-const layout = JSON.stringify(parsePack(lahanJson).school.gradeSheet);
+// The readings tested here are of the table the school's file carried until D-201; the new one has its own tests.
+const layout = JSON.stringify(firstPapers);
 
 const setLayout = (json: string | null) =>
   db.prepare("INSERT INTO school (id, name, short_name, grade_sheet_json) VALUES (1, 'Test school', 'Test', ?1) ON CONFLICT (id) DO UPDATE SET grade_sheet_json = excluded.grade_sheet_json").bind(json).run();

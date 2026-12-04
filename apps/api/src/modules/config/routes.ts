@@ -23,6 +23,8 @@ const PublicConfigSchema = z
       studentKeepsPin: z.boolean().optional(),
       /** Each subject has its own pass marks (the first school's file). */
       passMarksPerSubject: z.boolean().optional(),
+      /** Pass marks come from the school's grade table, so none are typed on a subject (the first school's file). */
+      passFromScale: z.boolean().optional(),
       /** A public application waits for an email link (D-063); a school may turn that off (D-168). */
       publicApplyNeedsLink: z.boolean().optional(),
       /** The school has the grade-point marks card and the mark ledger (the first school's file). */

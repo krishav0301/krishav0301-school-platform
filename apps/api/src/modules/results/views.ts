@@ -1,7 +1,7 @@
 import { rowsOf, type DashboardPart } from "../../core/dashboard";
 import { adToBsText } from "../../core/dates";
 import { PUBLICATION_OF_CLASS, SCHOOL, classAttendance, configOf, daysByStudent, type SchoolRow } from "./documents";
-import { classRanks } from "./gradesheet";
+import { classRanks, underScale } from "./gradesheet";
 import { rankResults } from "./grading";
 import { CLASS_JOINS, NAMING_COLUMNS, naming, sectionInReach, shown, top20On, type Reach } from "./guard";
 import type { CardBody, ClassSheet, MarksCard, OwnResults, PublishedResults, Top20 } from "./schema";
@@ -26,18 +26,27 @@ interface CardRow {
   published_at: string;
 }
 
-const toCard = (r: CardRow): MarksCard => ({
+type Layout = ReturnType<typeof configOf>;
+
+/** A stored card as it reads in this school (`underScale`: a school whose pass marks come from its table). */
+const bodyOf = (json: string, layout: Layout): CardBody => {
+  const body = JSON.parse(json) as CardBody;
+  return layout ? underScale(layout.config, body) : body;
+};
+const layoutOf = (result: D1Result | undefined): Layout => configOf(result?.results[0] as SchoolRow | undefined);
+
+const toCard = (r: CardRow, layout: Layout): MarksCard => ({
   id: r.card_id,
   version: r.version,
   publishedAt: r.published_at,
   publishedAtBs: bsOf(r.published_at),
   reason: r.reason,
-  body: JSON.parse(r.body) as CardBody,
+  body: bodyOf(r.body, layout),
 });
 
 /** The student's own published results, every term, newest first: each terminal, then the final. Found from the sign-in. */
 export async function ownResults(db: D1Database, me: string): Promise<OwnResults> {
-  const [cards, rechecks, corrected] = await db.batch([
+  const [cards, rechecks, corrected, school] = await db.batch([
     db
       .prepare(
         `SELECT rp.public_id AS publication_id, ay.label AS year_label, t.name AS terminal_name,
@@ -70,21 +79,22 @@ export async function ownResults(db: D1Database, me: string): Promise<OwnResults
           ORDER BY ay.start_date DESC, ay.id DESC, rp.terminal_id IS NULL DESC, t.ordinal DESC`,
       )
       .bind(me),
+    db.prepare(SCHOOL),
   ]);
-  return { ...toOwnResults(cards!.results as unknown as ResultRow[], rechecks!.results as unknown as RecheckRow[]), beingCorrected: (corrected!.results as { year_label: string; terminal_name: string | null }[]).map((r) => ({ yearLabel: r.year_label, terminalName: r.terminal_name })) };
+  return { ...toOwnResults(cards!.results as unknown as ResultRow[], rechecks!.results as unknown as RecheckRow[], layoutOf(school)), beingCorrected: (corrected!.results as { year_label: string; terminal_name: string | null }[]).map((r) => ({ yearLabel: r.year_label, terminalName: r.terminal_name })) };
 }
 
 type ResultRow = CardRow & { publication_id: string; year_label: string; terminal_name: string | null };
 type RecheckRow = { id: string; publication_id: string; offering_id: string; subject_name: string; reason: string; status: "open" | "changed" | "unchanged"; requested_at: string; decision_reason: string | null };
 
-function toOwnResults(cards: readonly ResultRow[], checks: readonly RecheckRow[]): Omit<OwnResults, "beingCorrected"> {
+function toOwnResults(cards: readonly ResultRow[], checks: readonly RecheckRow[], layout: Layout): Omit<OwnResults, "beingCorrected"> {
   return {
     results: cards.map((r) => ({
       publicationId: r.publication_id,
       yearLabel: r.year_label,
       kind: r.terminal_name === null ? ("final" as const) : ("terminal" as const),
       terminalName: r.terminal_name,
-      card: toCard(r),
+      card: toCard(r, layout),
       rechecks: checks
         .filter((c) => c.publication_id === r.publication_id)
         .map((c) => ({ id: c.id, offeringId: c.offering_id, subjectName: c.subject_name, reason: c.reason, status: c.status, requestedAt: c.requested_at, decisionReason: c.decision_reason })),
@@ -99,7 +109,7 @@ function toOwnResults(cards: readonly ResultRow[], checks: readonly RecheckRow[]
  * their own screen. Read only.
  */
 export async function studentResults(db: D1Database, reach: Reach, studentId: string): Promise<OwnResults | null> {
-  const [visible, cards] = await db.batch([
+  const [visible, cards, school] = await db.batch([
     db
       .prepare(
         `SELECT 1 AS found FROM students st JOIN enrollments en ON en.student_id = st.id JOIN classes cl ON cl.id = en.class_id ${CLASS_JOINS}
@@ -118,23 +128,27 @@ export async function studentResults(db: D1Database, reach: Reach, studentId: st
           ORDER BY ay.start_date DESC, ay.id DESC, rp.terminal_id IS NULL DESC, t.ordinal DESC`,
       )
       .bind(studentId, reach.institution, reach.sections),
+    db.prepare(SCHOOL),
   ]);
   if (visible!.results.length === 0) return null;
   // Staff see no list of what is being corrected here: the Co-ordinator's board says it.
-  return { ...toOwnResults(cards!.results as unknown as ResultRow[], []), beingCorrected: [] };
+  return { ...toOwnResults(cards!.results as unknown as ResultRow[], [], layoutOf(school)), beingCorrected: [] };
 }
 
 /** One card by id, for staff whose sections reach its class, or a Class Teacher (`classTeacher`) for a class they lead. Any version (a recheck keeps the old ones). */
 export async function staffCard(db: D1Database, reach: Reach, cardId: string, classTeacher: string | null = null): Promise<MarksCard | null> {
-  const row = await db
+  const [found, school] = await db.batch([
+    db
     .prepare(
       `SELECT mc.public_id AS card_id, mc.version, mc.body, mc.reason, mc.created_at, rp.published_at
          FROM marks_cards mc JOIN result_publications rp ON rp.id = mc.publication_id JOIN classes cl ON cl.id = rp.class_id ${CLASS_JOINS}
         WHERE mc.public_id = ?1 AND ${sectionInReach(2)} AND (?4 IS NULL OR cl.class_teacher_user_id = (SELECT id FROM users WHERE public_id = ?4))`,
     )
-    .bind(cardId, reach.institution, reach.sections, classTeacher)
-    .first<CardRow>();
-  return row ? toCard(row) : null;
+    .bind(cardId, reach.institution, reach.sections, classTeacher),
+    db.prepare(SCHOOL),
+  ]);
+  const row = found!.results[0] as unknown as CardRow | undefined;
+  return row ? toCard(row, layoutOf(school)) : null;
 }
 
 interface PoolRow {
@@ -248,15 +262,16 @@ export async function classSheet(db: D1Database, reach: Reach, classId: string, 
   ]);
   const h = head!.results[0] as { class_id: string; programme_name: string; level_name: string; label: string; terminal_id: string | null; terminal_name: string | null; pattern: string; published_at: string } | undefined;
   if (!h) return null;
-  const rows = (cards!.results as unknown as { enrollment_id: string; roll_no: number | null; card_id: string; version: number; body: string; percent_hundredths: number; passed: number | null; outcome: string }[]).map((r) => ({
-    ...r,
-    card: JSON.parse(r.body) as CardBody,
-  }));
+  const layout = layoutOf(school);
+  const rows = (cards!.results as unknown as { enrollment_id: string; roll_no: number | null; card_id: string; version: number; body: string; percent_hundredths: number; passed: number | null; outcome: string }[]).map((r) => {
+    const card = bodyOf(r.body, layout);
+    // A school whose pass marks come from its table shows the figures as the card reads them, not as they were stored.
+    return layout?.config.passFromScale ? { ...r, card, percent_hundredths: card.percentHundredths, passed: card.passed === undefined ? null : Number(card.passed), outcome: card.outcome } : { ...r, card };
+  });
   const subjects: ClassSheet["subjects"] = [];
   for (const r of rows) for (const s of r.card.subjects) if (!subjects.some((x) => x.offeringId === s.offeringId)) subjects.push({ offeringId: s.offeringId, name: s.name });
   subjects.sort((a, b) => a.name.localeCompare(b.name));
   const isFinal = h.terminal_id === null;
-  const layout = configOf(school!.results[0] as SchoolRow | undefined);
   const days = daysByStudent(attendance!.results);
   const ranks = !isFinal
     ? new Map<string, number>()
@@ -267,7 +282,7 @@ export async function classSheet(db: D1Database, reach: Reach, classId: string, 
     classId: h.class_id,
     ...naming(h),
     terminal: h.terminal_id === null ? null : { id: h.terminal_id, name: h.terminal_name! },
-    graded: (JSON.parse(h.pattern) as { graded: boolean }).graded,
+    graded: layout?.config.passFromScale === true || (JSON.parse(h.pattern) as { graded: boolean }).graded,
     publishedAt: h.published_at,
     subjects,
     students: rows.map((r) => ({

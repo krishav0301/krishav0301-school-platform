@@ -3859,6 +3859,7 @@ export interface components {
                 template: string | null;
                 studentKeepsPin?: boolean;
                 passMarksPerSubject?: boolean;
+                passFromScale?: boolean;
                 publicApplyNeedsLink?: boolean;
                 gradeSheet?: boolean;
                 /** @enum {string} */

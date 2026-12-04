@@ -134,6 +134,8 @@ type PaperErrors = { full?: MessageKey; practical?: MessageKey; passTheory?: Mes
  * pass marks are read too: a blank box is no minimum, and each must fit inside its part of the paper. Without it they are
  * left out, so a school that does not use them never sends them.
  */
+export const withoutTypedPassMarks = (v: PaperValues, fromScale: boolean): PaperValues => (fromScale ? { ...v, passTheory: "", passPractical: "" } : v);
+
 export function readPaper(
   v: PaperValues,
   perSubject = false,
@@ -162,7 +164,8 @@ export function readPaper(
 
 function PaperFields({ values, errors, onChange, disabled }: { values: PaperValues; errors: PaperErrors; onChange: (next: PaperValues) => void; disabled?: boolean }) {
   const { config } = useConfig();
-  const perSubject = config?.school.passMarksPerSubject === true;
+  const fromScale = config?.school.passFromScale === true;
+  const perSubject = config?.school.passMarksPerSubject === true && !fromScale;
   return (
     <>
       <Field
@@ -194,6 +197,7 @@ function PaperFields({ values, errors, onChange, disabled }: { values: PaperValu
           error={errors.practical ? t(errors.practical) : undefined}
         />
       ) : null}
+      {fromScale ? <p className={readStyles.rowMeta}>{t("setup.curriculum.passFromScale")}</p> : null}
       {perSubject ? (
         <>
           <Field
@@ -254,7 +258,9 @@ export function OfferingForm({
   const [errors, setErrors] = useState<PaperErrors & { subject?: MessageKey; credit?: MessageKey }>({});
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [saving, setSaving] = useState(false);
-  const perSubject = useConfig().config?.school.passMarksPerSubject === true;
+  const school = useConfig().config?.school;
+  const perSubject = school?.passMarksPerSubject === true;
+  const fromScale = school?.passFromScale === true;
 
   if (choices.length === 0) return <p className={styles.muted}>{t("setup.curriculum.noSubjectsLeft", words)}</p>;
 
@@ -266,7 +272,7 @@ export function OfferingForm({
     const found: typeof errors = {};
     if (!subjectId) found.subject = "setup.error.subjectRequired";
     if (credit.trim() && (hundredths === null || hundredths < 1 || hundredths > 10000)) found.credit = "setup.error.creditInvalid";
-    const read = readPaper(paper, perSubject);
+    const read = readPaper(withoutTypedPassMarks(paper, fromScale), perSubject);
     if (!read.ok) Object.assign(found, read.errors);
     setErrors(found);
     if (Object.keys(found).length > 0 || !read.ok) return;
@@ -334,13 +340,15 @@ export function PaperForm({ offering, onSaved }: { offering: Offering; onSaved: 
   const [errors, setErrors] = useState<PaperErrors>({});
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [saving, setSaving] = useState(false);
-  const perSubject = useConfig().config?.school.passMarksPerSubject === true;
+  const school = useConfig().config?.school;
+  const perSubject = school?.passMarksPerSubject === true;
+  const fromScale = school?.passFromScale === true;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
     setProblem(null);
-    const read = readPaper(values, perSubject);
+    const read = readPaper(withoutTypedPassMarks(values, fromScale), perSubject);
     if (!read.ok) {
       setErrors(read.errors);
       return;
@@ -456,7 +464,7 @@ export function SubjectPanel({
         />
       ) : null}
       <PanelSection title={t("setup.curriculum.paper")}>
-        <p className={readStyles.rowMeta}>{[paperLine(offering), config?.school.passMarksPerSubject ? passLine(offering) : null].filter(Boolean).join(" · ")}</p>
+        <p className={readStyles.rowMeta}>{[paperLine(offering), config?.school.passMarksPerSubject && !config.school.passFromScale ? passLine(offering) : null].filter(Boolean).join(" · ")}</p>
         <PaperForm key={`${offering.id}-${offering.fullMarksHundredths}-${offering.practicalHundredths}-${offering.passTheoryHundredths}-${offering.passPracticalHundredths}`} offering={offering} onSaved={onChanged} />
       </PanelSection>
       {onDeleteOffering ? <DeleteControl name={offering.subject.name} canDelete={offering.canDelete} blocked="setup.curriculum.offeringInUse" onDelete={() => onDeleteOffering(offering)} /> : null}
